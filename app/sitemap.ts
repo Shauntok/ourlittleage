@@ -38,7 +38,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
     allSitemapRows<SitemapProfile>("profiles", (after, limit) => {
       const query = db.from("profiles")
-        // updated_at is not granted to anon on production profiles.\n        .select("id,username")
+        // updated_at is not granted to anon on production profiles.
+        .select("id,username")
         .not("username", "is", null)
         .order("id", { ascending: true })
         .limit(limit);
