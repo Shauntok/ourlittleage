@@ -2,24 +2,16 @@ import type { MetadataRoute } from "next";
 import { createAnonymousReadClient } from "@/lib/posts/anonymous";
 import { SITE_URL } from "@/lib/site";
 import { getCanonicalShareUrl } from "@/lib/sharing/model";
+import { allSitemapRows } from "@/lib/posts/sitemapPagination";
 
 // Rebuild from currently eligible public rows. No user session or stale public cache.
 export const dynamic = "force-dynamic";
 
-const PAGE_SIZE = 500;
-
-type Page<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
-async function allRows<T>(load: (start: number, end: number) => Page<T>): Promise<T[]> {
-  const rows: T[] = [];
-  for (let start = 0; ; ) {
-    const { data, error } = await load(start, start + PAGE_SIZE - 1);
-    if (error || !data) throw new Error("Could not load sitemap rows");
-    rows.push(...data);
-    if (data.length === 0) return rows;
-    // Advance by rows actually received, even if a server-side response limit is smaller.
-    start += data.length;
-  }
-}
+type SitemapPost = {
+  id: number; type: string; slug: string | null; status: string; visibility: string;
+  deleted_at: string | null; published_at: string | null; edited_at: string | null; created_at: string | null;
+};
+type SitemapProfile = { id: string; username: string | null; updated_at: string | null };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
@@ -33,19 +25,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   const [posts, users] = await Promise.all([
-    allRows((start, end) => db.from("posts")
-      .select("id,type,slug,published_at,edited_at,created_at,status,visibility,deleted_at")
-      .in("type", ["article", "diary"])
-      .eq("status", "published")
-      .eq("visibility", "public")
-      .is("deleted_at", null)
-      .order("id", { ascending: true })
-      .range(start, end)),
-    allRows((start, end) => db.from("profiles")
-      .select("username,updated_at")
-      .not("username", "is", null)
-      .order("id", { ascending: true })
-      .range(start, end)),
+    allSitemapRows<SitemapPost>("posts", (after, limit) => {
+      const query = db.from("posts")
+        .select("id,type,slug,published_at,edited_at,created_at,status,visibility,deleted_at")
+        .in("type", ["article", "diary"])
+        .eq("status", "published")
+        .eq("visibility", "public")
+        .is("deleted_at", null)
+        .order("id", { ascending: true })
+        .limit(limit);
+      return after === null ? query : query.gt("id", after);
+    }),
+    allSitemapRows<SitemapProfile>("profiles", (after, limit) => {
+      const query = db.from("profiles")
+        .select("id,username,updated_at")
+        .not("username", "is", null)
+        .order("id", { ascending: true })
+        .limit(limit);
+      return after === null ? query : query.gt("id", after);
+    }),
   ]);
 
   const postPages: MetadataRoute.Sitemap = posts.flatMap((post) => {

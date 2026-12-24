@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   posts: [] as Record<string, unknown>[], users: [] as Record<string, unknown>[],
-  ranges: [] as [string, number, number][], filters: [] as unknown[][],
+  cursors: [] as [string, number | string | null, number][], filters: [] as unknown[][],
   error: false,
 }));
 vi.mock("@/lib/posts/anonymous", () => ({
   createAnonymousReadClient: () => ({
     from: (table: string) => {
+      let after: number | string | null = null;
+      let pageSize = 500;
       const query = {
         select: () => query,
         eq: (...args: unknown[]) => { state.filters.push([table, "eq", ...args]); return query; },
@@ -15,11 +17,17 @@ vi.mock("@/lib/posts/anonymous", () => ({
         is: (...args: unknown[]) => { state.filters.push([table, "is", ...args]); return query; },
         not: () => query,
         order: () => query,
-        range: async (start: number, end: number) => {
-          state.ranges.push([table, start, end]);
-          const rows = table === "posts" ? state.posts : state.users;
-          return { data: state.error ? null : rows.slice(start, Math.min(end + 1, start + 300)), error: state.error ? "error" : null };
+        limit: (limit: number) => { pageSize = limit; return query; },
+        gt: (column: string, cursor: number | string) => {
+          expect(column).toBe("id"); after = cursor; return query;
         },
+        then: (resolve: (page: { data: Record<string, unknown>[] | null; error: unknown }) => void) => {
+          state.cursors.push([table, after, pageSize]);
+          const rows = table === "posts" ? state.posts : state.users;
+          const filtered = rows.filter(row => after === null || (typeof row.id === "number" && typeof after === "number" ? row.id > after : String(row.id) > String(after)));
+          resolve({ data: state.error ? null : filtered.slice(0, Math.min(pageSize, 300)), error: state.error ? { code: "PGRST001" } : null });
+        },
+        range: () => { throw new Error("Offset range must never be used"); },
       };
       return query;
     },
@@ -35,17 +43,18 @@ function diary(id: number) {
   };
 }
 describe("sitemap public content and growth", () => {
-  beforeEach(() => { state.posts = []; state.users = []; state.ranges = []; state.filters = []; state.error = false; });
+  beforeEach(() => { state.posts = []; state.users = []; state.cursors = []; state.filters = []; state.error = false; });
   it("includes all pages beyond the Supabase response cap, with matching canonical URLs", async () => {
     state.posts = Array.from({ length: 1202 }, (_, n) => diary(n + 1));
     state.posts.push({ ...diary(1203), type: "article", slug: "中文" });
-    state.users = [{ username: "中文用户", updated_at: "2026-12-20T00:00:00Z" }];
+    state.users = [{ id: "00000000-0000-0000-0000-000000000001", username: "中文用户", updated_at: "2026-12-20T00:00:00Z" }];
     const urls = await sitemap();
     expect(urls.filter(entry => entry.url.includes("/diary/"))).toHaveLength(1202);
     expect(urls.find(entry => entry.url.endsWith("/diary/1202"))?.lastModified).toEqual(new Date("2026-12-24T00:00:00Z"));
     expect(urls.some(entry => entry.url.endsWith("/articles/" + encodeURIComponent("中文")))).toBe(true);
     expect(urls.some(entry => entry.url.endsWith("/u/" + encodeURIComponent("中文用户")))).toBe(true);
-    expect(state.ranges).toContainEqual(["posts", 1200, 1699]);
+    expect(state.cursors).toContainEqual(["posts", 1200, 500]);
+    expect(state.cursors).toContainEqual(["posts", 1203, 500]);
     expect(state.filters).toContainEqual(["posts", "eq", "visibility", "public"]);
     expect(state.filters).toContainEqual(["posts", "eq", "status", "published"]);
     expect(state.filters).toContainEqual(["posts", "is", "deleted_at", null]);
