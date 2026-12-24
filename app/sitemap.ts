@@ -11,7 +11,7 @@ type SitemapPost = {
   id: number; type: string; slug: string | null; status: string; visibility: string;
   deleted_at: string | null; published_at: string | null; edited_at: string | null; created_at: string | null;
 };
-type SitemapProfile = { id: string; username: string | null; updated_at: string | null };
+type SitemapProfile = { id: string; username: string | null };
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
@@ -38,7 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
     allSitemapRows<SitemapProfile>("profiles", (after, limit) => {
       const query = db.from("profiles")
-        .select("id,username,updated_at")
+        // updated_at is not granted to anon on production profiles.\n        .select("id,username")
         .not("username", "is", null)
         .order("id", { ascending: true })
         .limit(limit);
@@ -63,7 +63,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const userPages: MetadataRoute.Sitemap = users.flatMap((user) => user.username ? [{
     url: `${baseUrl}/u/${encodeURIComponent(user.username)}`,
-    ...(user.updated_at ? { lastModified: new Date(user.updated_at) } : {}),
     changeFrequency: "weekly",
     priority: 0.5,
   }] : []);

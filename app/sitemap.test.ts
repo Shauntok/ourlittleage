@@ -11,7 +11,13 @@ vi.mock("@/lib/posts/anonymous", () => ({
       let after: number | string | null = null;
       let pageSize = 500;
       const query = {
-        select: () => query,
+        select: (columns: string) => {
+          // Production grants anon access to id and username, but not updated_at.
+          if (table === "profiles" && columns !== "id,username") {
+            throw new Error("Profile select exceeded anonymous column grants");
+          }
+          return query;
+        },
         eq: (...args: unknown[]) => { state.filters.push([table, "eq", ...args]); return query; },
         in: (...args: unknown[]) => { state.filters.push([table, "in", ...args]); return query; },
         is: (...args: unknown[]) => { state.filters.push([table, "is", ...args]); return query; },
@@ -47,7 +53,7 @@ describe("sitemap public content and growth", () => {
   it("includes all pages beyond the Supabase response cap, with matching canonical URLs", async () => {
     state.posts = Array.from({ length: 1202 }, (_, n) => diary(n + 1));
     state.posts.push({ ...diary(1203), type: "article", slug: "中文" });
-    state.users = [{ id: "00000000-0000-0000-0000-000000000001", username: "中文用户", updated_at: "2026-12-20T00:00:00Z" }];
+    state.users = [{ id: "00000000-0000-0000-0000-000000000001", username: "中文用户" }];
     const urls = await sitemap();
     expect(urls.filter(entry => entry.url.includes("/diary/"))).toHaveLength(1202);
     expect(urls.find(entry => entry.url.endsWith("/diary/1202"))?.lastModified).toEqual(new Date("2026-12-24T00:00:00Z"));
