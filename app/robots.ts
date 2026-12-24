@@ -11,6 +11,9 @@ export default function robots(): MetadataRoute.Robots {
           "/space",
           "/articles",
           "/announcements",
+          // Let Google read the existing noindex response on the exact dashboard URL.
+          // It is still protected by authentication; all other private paths remain blocked.
+          "/home$",
         ],
         disallow: [
           "/home",

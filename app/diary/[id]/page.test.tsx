@@ -1,6 +1,7 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import DiaryDetailPage from "./page";
+import DiaryDetailPage from "@/components/diary/DiaryDetailClient";
 
 const state = vi.hoisted(() => ({
   userId: "author",
@@ -145,4 +146,14 @@ describe("diary view tracking", () => {
     await waitFor(() => expect(state.push).toHaveBeenCalledWith("/diary"));
     expect(screen.queryByTestId("post-view-tracker")).not.toBeInTheDocument();
   });
+});
+
+it("renders the public diary body in initial server HTML before effects run", () => {
+  const html = renderToStaticMarkup(<DiaryDetailPage initialDiary={{
+    id: 131, type: "diary", author_id: "author", title: null, content: "服务器首屏正文",
+    visibility: "public", status: "published", deleted_at: null, created_at: "2026-08-26T00:00:00Z",
+    published_at: "2026-08-26T00:00:00Z", edited_at: null, isOwner: false,
+  }} />);
+  expect(html).toContain("服务器首屏正文");
+  expect(html).not.toContain("正在翻开那一天");
 });

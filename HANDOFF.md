@@ -1,5 +1,13 @@
 # HANDOFF
 
+## 2026-12-24 公开日记／文章 SEO 索引模板修复
+
+Search Console 的 sitemap 报告当时为 45 个已收录、13 个未收录（广场单独检查已收录）；5 篇日记被归并为重复地址，例如 /diary/129 被 Google 选为 /diary/127。现有日记 layout 已有 metadata，但正式站匿名 HTTP 200 返回的正文只含「正在翻开那一天」占位，HTML 内容未在服务器渲染。因此改成 Server Page + 现有 DiaryDetailClient：匿名 Supabase key、RLS、published/public/not-deleted 显式过滤；metadata 与首屏正文共用单次请求级读取，公开内容使用一致的自指 Canonical、标题和摘要，避免重复占位。非公开内容继续走原有浏览器 RLS 权限读取，服务器不序列化其正文或标题并返回 noindex；文章沿用现有详情架构，统一公开 SEO 规则。原日记 ID / 文章 slug、皮肤、互动和编辑入口不改。未修改数据库、RLS、Bucket 或可见范围设计。
+
+Sitemap 使用同一 Canonical URL 函数，按稳定 ID 分页读取，不受单次 Supabase 返回行数上限影响；更新／权限更改或删除后重新生成，查询错误不会静默输出残缺列表；lastModified 使用内容实际日期。若未来达到 sitemap 的 50,000 URL 协议上限，需按分页范围拆分 sitemap index。针对旧 /home 已被索引的报告，仅允许 Google 抓取精确 /home 路径以读取已有 noindex 响应，仍需登录且 RLS 不变，其他私有路径维持 robots 限制。
+
+回归测试覆盖新日记自指 Canonical、文章中文 slug、首屏 HTML、非公开／草稿／已删内容、超过 1,200 篇内容的 sitemap、权限变更和 /home noindex。发布后应使用匿名 Googlebot HTTP 请求验证公开日记 HTML 正文及唯一 Canonical；只对确认公开的样本使用 Search Console URL Inspection 重新检查。Google 仍自行决定收录与规范网址，不能承诺每篇内容均收录。不要删除正常筛选页 Canonical、重定向或站内搜索屏蔽规则。
+
 ## 2026-11-10 公告详情纸张与皮肤柜门画面修正
 
 公告详情在桌面宽度时会因正文长度把奶油色纸张撑出木质公告栏。详情视图现在限定纸张位于软木板内，长正文只在纸张内滚动；公告列表和手机布局不使用这条桌面限定。皮肤设置页移除盖在完整柜体画作上的重复房间预览贴图，并让柜体画作直接对应当前选择的现代像素／经典玻璃与日间／夜晚预览；点击预览仍不会立即保存全站时间。桌面按钮的悬停与键盘焦点不再绘制大面积叠框，保留小型键盘焦点标记。经典玻璃页面本体和资料结构未改。

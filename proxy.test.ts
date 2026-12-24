@@ -42,6 +42,13 @@ describe("proxy", () => {
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
   });
 
+  it("exposes noindex for the exact resident dashboard while keeping the normal session flow", async () => {
+    const request = new NextRequest("https://www.ourlittleage.com/home");
+    const response = await proxy(request);
+    expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(mocks.updateSupabaseSession).toHaveBeenCalledWith(request);
+  });
+
   it("refreshes the session without marking public routes noindex", async () => {
     const request = new NextRequest("https://www.ourlittleage.com/space");
     const response = await proxy(request);
